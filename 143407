@@ -1,0 +1,527 @@
+import { useState, useRef, useEffect } from "react";
+
+const SUGGESTIONS = [
+  " Say hello",
+  " Tell me a fun fact",
+  " Write me a haiku",
+  " Explain AI simply",
+];
+
+function TypingDots() {
+  return (
+    <div style={{ display: "flex", gap: 5, alignItems: "center", padding: "4px 2px" }}>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            background: "#7c6aff",
+            display: "inline-block",
+            animation: `blink 1.2s ${i * 0.2}s ease-in-out infinite`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Message({ msg }) {
+  const isUser = msg.role === "user";
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: isUser ? "row-reverse" : "row",
+        gap: 10,
+        alignItems: "flex-end",
+        animation: "slideUp 0.3s ease both",
+      }}
+    >
+      {/* Avatar */}
+      <div
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 10,
+          flexShrink: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 15,
+          background: isUser
+            ? "linear-gradient(135deg,#3b4aff,#7c6aff)"
+            : "linear-gradient(135deg,#1a1a2e,#16213e)",
+          border: isUser ? "1px solid #7c6aff55" : "1px solid #ffffff18",
+          boxShadow: isUser ? "0 0 12px #7c6aff44" : "none",
+        }}
+      >
+        {isUser ? "" : ""}
+      </div>
+
+      {/* Bubble */}
+      <div
+        style={{
+          maxWidth: "70%",
+          padding: "11px 16px",
+          borderRadius: isUser ? "18px 4px 18px 18px" : "4px 18px 18px 18px",
+          fontSize: 14,
+          lineHeight: 1.65,
+          letterSpacing: "0.01em",
+          wordBreak: "break-word",
+          background: isUser
+            ? "linear-gradient(135deg,#3b4aff22,#7c6aff22)"
+            : "#ffffff08",
+          border: isUser ? "1px solid #7c6aff40" : "1px solid #ffffff12",
+          color: isUser ? "#d4d0ff" : "#e8e6f0",
+          backdropFilter: "blur(10px)",
+          whiteSpace: "pre-wrap",
+        }}
+      >
+        {msg.typing ? <TypingDots /> : msg.content}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const chatRef = useRef(null);
+  const textRef = useRef(null);
+
+  useEffect(() => {
+    if (chatRef.current) {
+      chatRef.current.scrollTop = chatRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const autoResize = () => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 130) + "px";
+  };
+
+  const sendMessage = async (text) => {
+    const msg = (text || input).trim();
+    if (!msg || loading) return;
+    setInput("");
+    if (textRef.current) textRef.current.style.height = "auto";
+
+    const userMsg = { role: "user", content: msg };
+    const history = [...messages, userMsg];
+    setMessages([...history, { role: "assistant", content: "", typing: true }]);
+    setLoading(true);
+
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system:
+            "You are a friendly, sharp, and helpful AI assistant. Be concise, warm, and conversational. Use plain text only — no markdown symbols like ** or ##.",
+          messages: history.map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+
+      const data = await res.json();
+      const reply =
+        data?.content?.map((b) => b.text || "").join("") ||
+        "Sorry, I couldn't get a response. Try again!";
+
+      setMessages([...history, { role: "assistant", content: reply }]);
+    } catch {
+      setMessages([
+        ...history,
+        {
+          role: "assistant",
+          content: " Connection error. Please try again in a moment.",
+        },
+      ]);
+    }
+
+    setLoading(false);
+  };
+
+  const clearChat = () => {
+    setMessages([]);
+    setCleared(true);
+    setTimeout(() => setCleared(false), 1500);
+  };
+
+  const handleKey = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  const isEmpty = messages.length === 0;
+
+  return (
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Playfair+Display:wght@600&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: #08080f; }
+        @keyframes blink {
+          0%,100% { opacity:.3; transform:scale(1); }
+          50%      { opacity:1;  transform:scale(1.4); }
+        }
+        @keyframes slideUp {
+          from { opacity:0; transform:translateY(14px); }
+          to   { opacity:1; transform:translateY(0); }
+        }
+        @keyframes fadeIn {
+          from { opacity:0; }
+          to   { opacity:1; }
+        }
+        @keyframes orbit {
+          from { transform: rotate(0deg) translateX(90px) rotate(0deg); }
+          to   { transform: rotate(360deg) translateX(90px) rotate(-360deg); }
+        }
+        textarea::placeholder { color: #55546a; }
+        textarea { scrollbar-width: none; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 4px; }
+      `}</style>
+
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "#08080f",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontFamily: "'Outfit', sans-serif",
+          padding: 16,
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        {/* Background orb */}
+        <div
+          style={{
+            position: "fixed",
+            top: "20%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: 500,
+            height: 500,
+            borderRadius: "50%",
+            background:
+              "radial-gradient(circle, #3b4aff0a 0%, #7c6aff05 40%, transparent 70%)",
+            pointerEvents: "none",
+          }}
+        />
+
+        {/* Chat card */}
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 680,
+            height: "90vh",
+            maxHeight: 780,
+            display: "flex",
+            flexDirection: "column",
+            background: "#0e0e1a",
+            borderRadius: 24,
+            border: "1px solid #ffffff10",
+            boxShadow: "0 32px 80px #00000088, 0 0 0 1px #7c6aff10",
+            overflow: "hidden",
+            animation: "fadeIn 0.5s ease both",
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              padding: "18px 22px",
+              borderBottom: "1px solid #ffffff0a",
+              background: "#0a0a15",
+            }}
+          >
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 12,
+                background: "linear-gradient(135deg,#3b4aff,#9b6aff)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 18,
+                boxShadow: "0 0 20px #7c6aff50",
+              }}
+            >
+              
+            </div>
+            <div>
+              <div
+                style={{
+                  fontFamily: "'Playfair Display', serif",
+                  fontSize: 16,
+                  fontWeight: 600,
+                  color: "#eeeaff",
+                  letterSpacing: "0.01em",
+                }}
+              >
+                Nova AI
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: loading ? "#7c6aff" : "#44d9a2",
+                  letterSpacing: "0.06em",
+                  marginTop: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 5,
+                }}
+              >
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: loading ? "#7c6aff" : "#44d9a2",
+                    display: "inline-block",
+                    boxShadow: loading
+                      ? "0 0 6px #7c6aff"
+                      : "0 0 6px #44d9a2",
+                    animation: "blink 2s infinite",
+                  }}
+                />
+                {loading ? "Thinking…" : "Online"}
+              </div>
+            </div>
+
+            {/* Clear button */}
+            {messages.length > 0 && (
+              <button
+                onClick={clearChat}
+                style={{
+                  marginLeft: "auto",
+                  background: cleared ? "#44d9a222" : "#ffffff08",
+                  border: `1px solid ${cleared ? "#44d9a2" : "#ffffff15"}`,
+                  color: cleared ? "#44d9a2" : "#7a7890",
+                  borderRadius: 10,
+                  padding: "6px 14px",
+                  fontSize: 12,
+                  cursor: "pointer",
+                  fontFamily: "'Outfit', sans-serif",
+                  transition: "all 0.2s",
+                }}
+              >
+                {cleared ? " Cleared" : "Clear chat"}
+              </button>
+            )}
+          </div>
+
+          {/* Chat area */}
+          <div
+            ref={chatRef}
+            style={{
+              flex: 1,
+              overflowY: "auto",
+              padding: "24px 22px 10px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 16,
+            }}
+          >
+            {isEmpty ? (
+              /* Empty state */
+              <div
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 14,
+                  textAlign: "center",
+                  padding: "40px 20px",
+                  animation: "fadeIn 0.6s ease both",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 44,
+                    marginBottom: 4,
+                    filter: "drop-shadow(0 0 20px #7c6aff80)",
+                  }}
+                >
+                  
+                </div>
+                <div
+                  style={{
+                    fontFamily: "'Playfair Display', serif",
+                    fontSize: 22,
+                    color: "#eeeaff",
+                    fontWeight: 600,
+                  }}
+                >
+                  How can I help you?
+                </div>
+                <div style={{ fontSize: 13, color: "#55546a", maxWidth: 300 }}>
+                  Ask me anything — I'm powered by Claude and ready to assist.
+                </div>
+
+                {/* Suggestion pills */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    justifyContent: "center",
+                    marginTop: 8,
+                  }}
+                >
+                  {SUGGESTIONS.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => sendMessage(s.replace(/^.{2}/, "").trim())}
+                      style={{
+                        background: "#ffffff06",
+                        border: "1px solid #ffffff12",
+                        borderRadius: 20,
+                        padding: "8px 16px",
+                        fontSize: 13,
+                        color: "#aaa8c8",
+                        cursor: "pointer",
+                        fontFamily: "'Outfit', sans-serif",
+                        transition: "all 0.2s",
+                      }}
+                      onMouseEnter={(e) => {
+                        e.target.style.borderColor = "#7c6aff66";
+                        e.target.style.color = "#c8c0ff";
+                        e.target.style.background = "#7c6aff11";
+                      }}
+                      onMouseLeave={(e) => {
+                        e.target.style.borderColor = "#ffffff12";
+                        e.target.style.color = "#aaa8c8";
+                        e.target.style.background = "#ffffff06";
+                      }}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((m, i) => <Message key={i} msg={m} />)
+            )}
+          </div>
+
+          {/* Input area */}
+          <div
+            style={{
+              padding: "14px 18px 18px",
+              borderTop: "1px solid #ffffff08",
+              background: "#0a0a15",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                alignItems: "flex-end",
+                background: "#ffffff07",
+                border: "1px solid #ffffff12",
+                borderRadius: 16,
+                padding: "10px 12px",
+                transition: "border-color 0.2s",
+              }}
+              onFocus={() => {}}
+            >
+              <textarea
+                ref={textRef}
+                value={input}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  autoResize();
+                }}
+                onKeyDown={handleKey}
+                placeholder="Message Nova…"
+                rows={1}
+                disabled={loading}
+                style={{
+                  flex: 1,
+                  background: "transparent",
+                  border: "none",
+                  outline: "none",
+                  resize: "none",
+                  color: "#e8e6f0",
+                  fontFamily: "'Outfit', sans-serif",
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                  minHeight: 24,
+                  maxHeight: 130,
+                  overflowY: "auto",
+                  padding: "2px 0",
+                }}
+              />
+              <button
+                onClick={() => sendMessage()}
+                disabled={loading || !input.trim()}
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 11,
+                  border: "none",
+                  background:
+                    loading || !input.trim()
+                      ? "#ffffff10"
+                      : "linear-gradient(135deg,#3b4aff,#9b6aff)",
+                  cursor: loading || !input.trim() ? "not-allowed" : "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                  transition: "all 0.2s",
+                  boxShadow:
+                    !loading && input.trim()
+                      ? "0 0 16px #7c6aff60"
+                      : "none",
+                }}
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke={loading || !input.trim() ? "#555" : "#fff"}
+                  strokeWidth="2.2"
+                  viewBox="0 0 24 24"
+                >
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+            </div>
+            <div
+              style={{
+                textAlign: "center",
+                fontSize: 11,
+                color: "#35344a",
+                marginTop: 9,
+                letterSpacing: "0.03em",
+              }}
+            >
+              Enter to send · Shift+Enter for new line · Powered by Claude
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
